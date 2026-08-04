@@ -295,6 +295,12 @@
   function isExcluded(el) {
     return !!el.closest('nav.toc, aside, header, #compose, #selection-toolbar');
   }
+  // Diagram subtrees are invisible to the comment engine — mermaid replaces its
+  // source with rendered SVG after anchoring, so anything commentable inside
+  // would shift block ordinals. Covers bare pre.mermaid outside a figure too.
+  function isEngineInert(el) {
+    return !!el.closest('figure.diagram, pre.mermaid');
+  }
   const BUTTON_LABELS = { resolve: 'Resolve', reopen: 'Reopen', jump: 'Jump', edit: 'Edit', delete: 'Delete' };
 
   // In-template replacements for native alert()/confirm() so messaging stays inside
@@ -413,6 +419,9 @@
     splitCodeLines() {
       this.mainEl.querySelectorAll('pre').forEach(pre => {
         if (pre.dataset.linesSplit) return;
+        // Diagram source is never split into code lines (language-mermaid still is
+        // — .mermaid is a class-token match, not a substring match).
+        if (isEngineInert(pre)) return;
         const code = pre.querySelector('code') || pre;
         const text = code.textContent;
         const lines = text.split('\n');
@@ -443,11 +452,12 @@
       return { sectionId: '__document__', sectionTitle: h1 ? h1.textContent.trim() : 'document' };
     }
     deriveBlockId(el) {
+      if (isEngineInert(el)) return null;   // inert elements have no block identity
       const section = this.nearestSection(el);
       const root = section || this.mainEl;
       const tag = el.tagName.toLowerCase();
       const sel = (el.classList.contains('code-line')) ? '.code-line' : tag;
-      const peers = Array.from(root.querySelectorAll(sel));
+      const peers = Array.from(root.querySelectorAll(sel)).filter(peer => !isEngineInert(peer));
       const idx = peers.indexOf(el);
       const prefix = section ? section.id : 'doc';
       return `block-${prefix}-${sel.replace('.','')}-${idx}`;
@@ -455,6 +465,7 @@
     findBlockElement(blockId) {
       const candidates = document.querySelectorAll(COMMENTABLE_SELECTOR);
       for (const el of candidates) {
+        if (isEngineInert(el)) continue;
         if (this.deriveBlockId(el) === blockId) return el;
       }
       return null;
@@ -467,6 +478,7 @@
     blockIdsForRange(range) {
       const ids = [];
       document.querySelectorAll(COMMENTABLE_SELECTOR).forEach(block => {
+        if (isEngineInert(block)) return;
         if (range.intersectsNode(block)) ids.push(this.deriveBlockId(block));
       });
       return ids;
@@ -479,6 +491,7 @@
       return {
         acceptNode: (node) => {
           if (!node.parentElement) return NodeFilter.FILTER_REJECT;
+          if (isEngineInert(node.parentElement)) return NodeFilter.FILTER_REJECT;
           if (node.parentElement.closest('script, style, .add-line-comment, .block-badge, .block-hl-badge, #compose, #selection-toolbar, aside, header')) return NodeFilter.FILTER_REJECT;
           return NodeFilter.FILTER_ACCEPT;
         }
@@ -900,7 +913,7 @@
     }
     decorateCommentableBlocks() {
       document.querySelectorAll(COMMENTABLE_SELECTOR).forEach(el => {
-        if (isExcluded(el)) return;
+        if (isExcluded(el) || isEngineInert(el)) return;
         if (el.dataset.decorated) return;
         el.classList.add('commentable');
         el.dataset.decorated = '1';
@@ -1023,6 +1036,12 @@
               ? range.startContainer
               : range.startContainer.parentElement;
             const block = startEl ? startEl.closest(COMMENTABLE_SELECTOR) : null;
+            if (block && isEngineInert(block)) {
+              // Anchored inside a diagram — inert; bail rather than create a
+              // comment born detached with a false "original text removed" label.
+              this.$toolbar.style.display = 'none';
+              return;
+            }
             if (block) blockIds = [this.doc.deriveBlockId(block)];
           }
           this.pending = {
