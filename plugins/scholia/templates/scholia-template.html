@@ -4,18 +4,22 @@
 <meta charset="utf-8">
 <title>__TITLE__</title>
 <style>
+  /* Notion/Linear light palette: white page, neutral greys, indigo chrome.
+     --accent stays RESERVED for comment machinery and is deliberately indigo rather than
+     blue — blue would read as the content-semantic --c-info, and annotation affordances
+     must stay visually distinct from document content. */
   :root {
-    --bg: #fafaf7;
-    --panel: #ffffff;
-    --ink: #1a1a1a;
-    --ink-soft: #555;
-    --rule: #e5e3dd;
-    --accent: #c25e1a;
-    --accent-soft: #fde9d7;
-    --highlight: #fff3a8;
-    --highlight-active: #ffd54a;
-    --code-bg: #f3f0e8;
-    --shadow: 0 1px 2px rgba(0,0,0,0.06), 0 8px 24px rgba(0,0,0,0.06);
+    --bg: #ffffff;
+    --panel: #f7f7f8;
+    --ink: #17181a;
+    --ink-soft: #6b6f76;
+    --rule: #e4e4e7;
+    --accent: #5e6ad2;
+    --accent-soft: #eef0fb;
+    --highlight: #fdecc8;
+    --highlight-active: #f7cf7a;
+    --code-bg: #f6f6f7;
+    --shadow: 0 1px 2px rgba(0,0,0,0.04), 0 4px 12px rgba(0,0,0,0.06);
   }
   * { box-sizing: border-box; }
   html, body { margin: 0; padding: 0; background: var(--bg); color: var(--ink); font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", sans-serif; font-size: 15px; line-height: 1.55; }
@@ -154,11 +158,11 @@
   #scholia-diagram-overlay .overlay-close { position: absolute; top: 12px; right: 18px; background: transparent; border: none; color: #fff; font-size: 26px; line-height: 1; cursor: pointer; padding: 4px; }
 
   /* Header bar */
-  header.bar { position: fixed; top: 0; left: 0; right: 0; height: 44px; background: rgba(250,250,247,0.92); backdrop-filter: blur(8px); border-bottom: 1px solid var(--rule); display: flex; align-items: center; justify-content: flex-end; padding: 0 20px; gap: 8px; z-index: 100; }
+  header.bar { position: fixed; top: 0; left: 0; right: 0; height: 44px; background: rgba(255,255,255,0.92); backdrop-filter: blur(8px); border-bottom: 1px solid var(--rule); display: flex; align-items: center; justify-content: flex-end; padding: 0 20px; gap: 8px; z-index: 100; }
   header.bar button { font-family: inherit; font-size: 13px; padding: 6px 12px; border: 1px solid var(--rule); background: var(--panel); border-radius: 4px; cursor: pointer; color: var(--ink); }
   header.bar button:hover { border-color: var(--accent); color: var(--accent); }
   header.bar button.primary { background: var(--accent); color: white; border-color: var(--accent); }
-  header.bar button.primary:hover { background: #a44d12; color: white; }
+  header.bar button.primary:hover { background: #4c56c0; color: white; }
 
   /* Per-block gutter button */
   .commentable { position: relative; }
@@ -205,8 +209,8 @@
   .block-comment-hl:hover, .block-comment-hl.active { background: var(--highlight-active); }
   .block-comment-hl > .block-hl-badge { position: absolute; top: -10px; right: -8px; min-width: 16px; height: 16px; padding: 0 4px; background: var(--accent); color: white; border-radius: 8px; font-size: 10px; line-height: 14px; font-weight: 600; display: flex; align-items: center; justify-content: center; z-index: 10; }
   /* Resolved selection block — greyed + struck (matches the resolved line/card look). */
-  .block-comment-hl.resolved { background: #e8e8e5; color: #999; text-decoration: line-through; }
-  .block-comment-hl.resolved > .block-hl-badge { background: #bbb; text-decoration: none; }
+  .block-comment-hl.resolved { background: #ececee; color: #9a9ca1; text-decoration: line-through; }
+  .block-comment-hl.resolved > .block-hl-badge { background: #b4b6bb; text-decoration: none; }
   /* Carried-over selection block — accent ring, mirroring the carried marker. */
   .block-comment-hl.carried { box-shadow: 0 0 0 1px var(--accent) inset; }
 
@@ -234,7 +238,7 @@
   #scholia-confirm p { margin: 0 0 16px; font-size: 14px; line-height: 1.45; color: var(--ink); }
   #scholia-confirm .actions { display: flex; gap: 8px; justify-content: flex-end; }
   #scholia-confirm button { font-family: inherit; font-size: 13px; padding: 6px 14px; border: 1px solid var(--rule); background: var(--panel); border-radius: 4px; cursor: pointer; color: var(--ink); }
-  #scholia-confirm button.danger { background: #b23a2e; color: #fff; border-color: #b23a2e; }
+  #scholia-confirm button.danger { background: #dc2626; color: #fff; border-color: #dc2626; }
 
   /* Sidebar */
   aside.sidebar { position: fixed; top: 44px; right: 0; bottom: 0; width: 360px; background: var(--panel); border-left: 1px solid var(--rule); overflow-y: auto; padding: 20px; display: none; }
@@ -263,11 +267,11 @@
   .resolve-all { width: 100%; font-family: inherit; font-size: 12px; padding: 7px 8px; margin-bottom: 12px; border: 1px solid var(--accent); background: var(--accent-soft); color: var(--accent); border-radius: 4px; cursor: pointer; font-weight: 600; }
   .resolve-all:hover { background: var(--accent); color: white; }
   .comment-item.resolved { opacity: 0.6; }
-  .comment-item.resolved .quote { background: #e8e8e5; color: #999; text-decoration: line-through; }
+  .comment-item.resolved .quote { background: #ececee; color: #9a9ca1; text-decoration: line-through; }
 
   /* Doc highlight — resolved (greyed / struck) + carried-over (rotate glyph) */
-  .block-badge.resolved { background: #bbb; }
-  .has-block-comment.resolved { box-shadow: inset 3px 0 0 #bbb; }
+  .block-badge.resolved { background: #b4b6bb; }
+  .has-block-comment.resolved { box-shadow: inset 3px 0 0 #b4b6bb; }
   .block-badge.carried::after { content: '↻'; position: absolute; top: -7px; right: -7px; font-size: 9px; line-height: 1; background: var(--panel); color: var(--accent); border: 1px solid var(--accent); border-radius: 6px; padding: 1px 2px; }
 </style>
 </head>
