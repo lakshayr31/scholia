@@ -1,7 +1,7 @@
 {
   "name": "scholia",
   "description": "Render substantial Claude Code documents (plans, reports, research, comparisons) as self-contained commentable HTML and open it in the browser; comment inline, copy, and paste back to revise.",
-  "version": "0.3.0-alpha.4",
+  "version": "0.3.0-alpha.5",
   "author": {
     "name": "Lakshay Rastogi",
     "url": "https://github.com/lakshayr31"

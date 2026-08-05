@@ -108,7 +108,6 @@
 
   /* Diagram figures — mermaid renders into .diagram-canvas; figcaption is the caption strip. */
   figure.diagram { border: 1px solid var(--rule); border-radius: 11px; margin: 14px 0; padding: 0; overflow: hidden; background: var(--panel); }
-  figure.diagram .diagram-canvas { padding: 12px; overflow: auto; }
   figure.diagram figcaption { border-top: 1px solid var(--rule); background: var(--code-bg); padding: 8px 14px; font-size: 12.5px; color: var(--ink-soft); }
   /* Error card is pure CSS-generated content off the figure's data attrs, so it
      never enters main.textContent and can't shift the document hash. */
@@ -116,6 +115,43 @@
   figure.diagram.diagram-error pre.mermaid { display: none; }  /* canvas-less figures: never show the mangled pre above the ::after source */
   figure.diagram.diagram-error::before { content: '⚠ Diagram failed to render: ' attr(data-error-message); display: block; padding: 10px 14px; background: var(--c-bad-soft); color: var(--c-bad); font-size: 13px; font-weight: 600; }
   figure.diagram.diagram-error::after { content: attr(data-source); display: block; white-space: pre-wrap; font-family: var(--font-mono); font-size: 12.5px; padding: 12px 14px; background: var(--code-bg); }
+
+  /* Diagram interaction runtime (PR3) — toolbar, focus dim, sequence stepper, expand overlay.
+     Rules key off .diagram-canvas (not figure.diagram) so they keep applying after the
+     canvas travels into the expand overlay. */
+  .diagram-canvas { position: relative; padding: 12px; overflow: auto; }
+  .diagram-toolbar { position: absolute; top: 8px; right: 8px; display: flex; gap: 6px; align-items: center; z-index: 5; }
+  .diagram-toolbar button { border: 1px solid var(--rule); background: var(--panel); color: var(--ink-soft); border-radius: 7px; width: 26px; height: 26px; font-size: 14px; line-height: 1; padding: 0; cursor: pointer; }
+  .diagram-toolbar button:hover { color: var(--ink); border-color: var(--ink-soft); }
+  .diagram-stepper { display: flex; gap: 4px; align-items: center; margin-left: 6px; }
+  /* an explicit display beats the UA's [hidden] rule, so restate it — the runtime hides
+     this slot via the hidden attribute when a diagram has no steppable messages. */
+  .diagram-stepper[hidden] { display: none; }
+  /* Label text is CSS-generated off data-step. The document hash is safe regardless:
+     DocModel captures it once, before this runtime ever runs, and never recomputes it
+     (the toolbar's own buttons DO add text nodes inside main). The real benefit here is
+     that a generated label isn't selectable text, so it can't land in a comment quote. */
+  /* min-width holds the widest generated label ("All N steps") so the ‹ › buttons don't
+     shift sideways as the user steps through a sequence. */
+  .diagram-stepper .step-label { font-size: 12px; color: var(--ink-soft); min-width: 74px; text-align: center; }
+  .diagram-stepper .step-label::after { content: attr(data-step); }
+  .seq-dim { opacity: .15; }
+  /* Focus mode: dim unfocused nodes + the edge kinds with a pinned node↔edge id mapping.
+     state path.transition is deliberately absent (edge ids carry no node reference —
+     node-highlight-only degradation, see the runtime's fixture notes).
+     Any edge selector added to DIAGRAM_FOCUS must also be added HERE, or its edges will
+     match in JS but never visibly dim. */
+  .diagram-canvas svg.focus-mode g.node:not(.focused),
+  .diagram-canvas svg.focus-mode path.flowchart-link:not(.focused),
+  .diagram-canvas svg.focus-mode path.relation:not(.focused),
+  .diagram-canvas svg.focus-mode path.relationshipLine:not(.focused) { opacity: .15; }
+  #scholia-diagram-overlay { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; background: rgba(0,0,0,.45); z-index: 380; }
+  #scholia-diagram-overlay.open { display: flex; }
+  /* Fills the viewport rather than shrink-wrapping the diagram, so Expand always expands;
+     the runtime scales the SVG to fit this box on open. */
+  #scholia-diagram-overlay .overlay-well { position: relative; background: var(--panel); border: 1px solid var(--rule); border-radius: 12px; width: 92vw; height: 88vh; overflow: auto; padding: 10px; box-shadow: var(--shadow); }
+  #scholia-diagram-overlay .overlay-well > .diagram-canvas { width: 100%; height: 100%; }
+  #scholia-diagram-overlay .overlay-close { position: absolute; top: 12px; right: 18px; background: transparent; border: none; color: #fff; font-size: 26px; line-height: 1; cursor: pointer; padding: 4px; }
 
   /* Header bar */
   header.bar { position: fixed; top: 0; left: 0; right: 0; height: 44px; background: rgba(250,250,247,0.92); backdrop-filter: blur(8px); border-bottom: 1px solid var(--rule); display: flex; align-items: center; justify-content: flex-end; padding: 0 20px; gap: 8px; z-index: 100; }
@@ -1216,10 +1252,342 @@
     })();
   }
 
+  // ---------- Diagram interaction runtime (PR3) ----------
+  /* Fixture-pinned DOM observations — recorded 2026-08-05 from a real Chrome render of the
+     vendored mermaid 11.16.0 (JS readback of the live SVG, one fixture per diagram type,
+     sequence fixture included a self-message B->>B). THE SELECTORS BELOW ARE THE OBSERVED
+     ONES, not documentation guesses:
+
+     flowchart  root svg class "flowchart" (aria-roledescription "flowchart-v2")
+                nodes  g.node        id "<svgId>-flowchart-<rawId>-<n>" — raw id verbatim,
+                                     hyphens intact: "mermaid-…-flowchart-api-gw-0"
+                edges  path.flowchart-link
+                                     id "<svgId>-L_<from>_<to>_<n>" e.g. "…-L_api-gw_auth-svc_0"
+                                     class "edge-thickness-normal edge-pattern-solid … flowchart-link"
+                                     LS-<from>/LE-<to> endpoint classes: ABSENT (LLD guess denied)
+                                     → mapping parses the edge id instead.
+     class      nodes  g.node        id "<svgId>-classId-<Name>-<n>"
+                edges  path.relation id "<svgId>-id_<From>_<To>_<n>"
+     er         nodes  g.node        id "<svgId>-entity-<NAME>-<n>" (hyphens in names intact:
+                                     "…-entity-LINE-ITEM-2")
+                edges  path.relationshipLine
+                                     id "<svgId>-id_<fromSuffix>_<toSuffix>_<n>" where each side
+                                     is the FULL node suffix incl. ordinal ("entity-CUSTOMER-0")
+     state      nodes  g.node        id "<svgId>-state-<Name>-<n>" (class "node statediagram-state";
+                                     start/end pseudo-states "node default")
+                edges  path.transition
+                                     id "<svgId>-edge<N>" — NO node reference at all
+                                     → node-highlight-only degradation for state diagrams.
+     sequence   text.messageText count === (.messageLine0, .messageLine1) count in DOM order
+                (7 === 7 WITH the self-message). Solid arrow = <line class="messageLine0">,
+                dashed reply = <line class="messageLine1">, self-message = <path
+                class="messageLine0"> (tag differs, class does not — the combined selector
+                catches both). Actors are .actor / line.actor-line, never dimmed. */
+
+  // Per-type focus config. edgeInfix joins svg.id to the edge id's "<from>_<to>_<n>" middle;
+  // nodePrefix joins svg.id to the node id's token. keepOrdinal: er edge ids reference the
+  // node's FULL suffix including its trailing ordinal, the other types drop it.
+  // Any edge selector added here must also be added to the svg.focus-mode dim rule in CSS,
+  // or its edges match in JS but never visibly dim.
+  const DIAGRAM_FOCUS = {
+    flowchart: { edges: 'path.flowchart-link',   edgeInfix: '-L_',  nodePrefix: '-flowchart-', keepOrdinal: false },
+    class:     { edges: 'path.relation',         edgeInfix: '-id_', nodePrefix: '-classId-',   keepOrdinal: false },
+    er:        { edges: 'path.relationshipLine', edgeInfix: '-id_', nodePrefix: '-',           keepOrdinal: true },
+    state:     null  // path.transition ids carry no node reference — node-highlight-only
+  };
+  const DIAGRAM_ZOOM_MIN = 0.5, DIAGRAM_ZOOM_MAX = 4, DIAGRAM_ZOOM_STEP = 1.1;
+  const DIAGRAM_DRAG_SUPPRESS_PX = 5;  // cumulative drag beyond this swallows the trailing click
+
+  class DiagramRuntime {
+    constructor(mainEl) {
+      this.root = mainEl;
+      // figure → {scale, tx, ty (pan offset in px), visibleSteps (message count shown;
+      //           0 = none), suppressClick, canvas, svg, preExpand (transform before Expand)}
+      this.states = new WeakMap();
+      this.overlayFig = null;            // figure whose canvas currently lives in the overlay
+      this.placeholder = null;           // comment node holding the canvas's home position
+      this.overlay = this.buildOverlay();
+    }
+    state(fig) {
+      let s = this.states.get(fig);
+      if (!s) { s = { scale: 1, tx: 0, ty: 0, visibleSteps: 0, suppressClick: false, canvas: null, svg: null, preExpand: null }; this.states.set(fig, s); }
+      return s;
+    }
+    enhanceAll() {
+      for (const fig of this.root.querySelectorAll('figure.diagram')) {
+        if (fig.classList.contains('diagram-error')) continue;
+        // A second pass would double-bind every listener (shared pan state, per-closure
+        // drag vars → double-speed pan). dataset never touches textContent, so it's hash-safe.
+        if (fig.dataset.diagramEnhanced) continue;
+        const canvas = fig.querySelector('.diagram-canvas');
+        const svg = canvas && canvas.querySelector('svg');
+        if (!svg) continue;
+        const st = this.state(fig);
+        st.canvas = canvas; st.svg = svg;
+        fig.dataset.diagramEnhanced = '1';
+        this.buildToolbar(fig, st);
+        this.attachPanZoom(fig, st);
+        if (fig.dataset.diagram === 'sequence') this.attachStepper(fig, st);
+        else this.attachNodeFocus(fig, st);
+      }
+    }
+    buildToolbar(fig, st) {
+      const bar = document.createElement('div');
+      bar.className = 'diagram-toolbar';
+      const addToolbarButton = (label, title, onClick) => {
+        const b = document.createElement('button');
+        b.type = 'button'; b.textContent = label; b.title = title;
+        b.addEventListener('click', onClick);
+        bar.appendChild(b);
+        return b;
+      };
+      addToolbarButton('+', 'Zoom in — or Ctrl/Cmd + scroll', () => this.zoomBy(fig, DIAGRAM_ZOOM_STEP));
+      addToolbarButton('−', 'Zoom out', () => this.zoomBy(fig, 1 / DIAGRAM_ZOOM_STEP));
+      addToolbarButton('⟳', 'Reset view', () => this.resetView(fig));
+      // ⤢ is the conventional expand affordance. The same button closes while expanded,
+      // since it travels into the overlay with the canvas.
+      st.expandBtn = addToolbarButton('⤢', 'Expand', () => {
+        if (this.overlayFig === fig) this.closeOverlay();
+        else this.openOverlay(fig);
+      });
+      const stepperSlot = document.createElement('div');
+      stepperSlot.className = 'diagram-stepper';
+      bar.appendChild(stepperSlot);
+      st.canvas.appendChild(bar);  // inside the canvas so it travels into the overlay with it
+    }
+    // anchorX/anchorY (canvas-relative) stay put across the zoom: with transform-origin 0 0,
+    // holding a point fixed means t' = a - (a - t) * (s'/s). Toolbar zooms pass no anchor and
+    // fall back to the canvas centre, which reads as zooming "into the diagram".
+    zoomBy(fig, factor, anchorX, anchorY) {
+      const st = this.state(fig);
+      const before = st.scale;
+      st.scale = Math.min(DIAGRAM_ZOOM_MAX, Math.max(DIAGRAM_ZOOM_MIN, st.scale * factor));
+      const ratio = st.scale / before;
+      if (ratio !== 1) {
+        const ax = anchorX === undefined ? st.canvas.clientWidth / 2 : anchorX;
+        const ay = anchorY === undefined ? st.canvas.clientHeight / 2 : anchorY;
+        st.tx = ax - (ax - st.tx) * ratio;
+        st.ty = ay - (ay - st.ty) * ratio;
+      }
+      this.applyTransform(fig);
+    }
+    resetView(fig) {
+      const st = this.state(fig);
+      st.scale = 1; st.tx = 0; st.ty = 0;
+      this.applyTransform(fig);
+    }
+    applyTransform(fig) {
+      const st = this.state(fig);
+      st.svg.style.transformOrigin = '0 0';
+      st.svg.style.transform = 'translate(' + st.tx + 'px, ' + st.ty + 'px) scale(' + st.scale + ')';
+    }
+    attachPanZoom(fig, st) {
+      const canvas = st.canvas;
+      canvas.addEventListener('wheel', (e) => {
+        // Plain wheel keeps scrolling the page; only Ctrl/Cmd+wheel zooms.
+        if (!(e.ctrlKey || e.metaKey)) return;
+        // A pure-horizontal gesture (Ctrl + two-finger swipe) carries deltaY 0 — zooming
+        // out on it would shrink the diagram on a movement the user never meant as zoom.
+        if (e.deltaY === 0) return;
+        e.preventDefault();
+        const box = canvas.getBoundingClientRect();
+        this.zoomBy(fig, e.deltaY < 0 ? DIAGRAM_ZOOM_STEP : 1 / DIAGRAM_ZOOM_STEP,
+          e.clientX - box.left, e.clientY - box.top);
+      }, { passive: false });
+      let dragging = false, lastX = 0, lastY = 0, travelled = 0;
+      canvas.addEventListener('pointerdown', (e) => {
+        if (e.button !== 0) return;                        // primary button only
+        if (e.target.closest('.diagram-toolbar')) return;  // buttons never start a pan
+        st.suppressClick = false;                          // cleared on next pointerdown
+        dragging = true; travelled = 0; lastX = e.clientX; lastY = e.clientY;
+        try { canvas.setPointerCapture(e.pointerId); } catch (_) { /* inactive pointer (e.g. synthetic event) — pan still works, capture is best-effort */ }
+        e.preventDefault();                                // blocks text selection while panning
+      });
+      canvas.addEventListener('pointermove', (e) => {
+        if (!dragging) return;
+        // Self-heals a lost pointerup (capture can fail): no buttons held ⇒ not a drag,
+        // otherwise the diagram would follow the bare cursor with no way to stop it.
+        if (!e.buttons) { dragging = false; return; }
+        const dx = e.clientX - lastX, dy = e.clientY - lastY;
+        lastX = e.clientX; lastY = e.clientY;
+        travelled += Math.abs(dx) + Math.abs(dy);
+        if (travelled > DIAGRAM_DRAG_SUPPRESS_PX) st.suppressClick = true;
+        st.tx += dx; st.ty += dy;
+        this.applyTransform(fig);
+      });
+      const endDrag = () => { dragging = false; };
+      canvas.addEventListener('pointerup', endDrag);
+      canvas.addEventListener('pointercancel', endDrag);
+      canvas.addEventListener('dblclick', (e) => {
+        if (e.target.closest('.diagram-toolbar')) return;
+        this.resetView(fig);
+      });
+    }
+    // Pairs each message label with its arrow by index. Returns null when the pinned
+    // messageText↔messageLine pairing (see the fixture notes above DIAGRAM_FOCUS) no longer
+    // holds for this diagram, or when there are no messages at all — stepping would dim the
+    // wrong arrows, so the stepper hides rather than lie.
+    sequenceMessagePairs(st) {
+      const texts = Array.from(st.svg.querySelectorAll('text.messageText'));
+      const arrows = Array.from(st.svg.querySelectorAll('.messageLine0, .messageLine1'));
+      if (!texts.length || texts.length !== arrows.length) {
+        if (texts.length !== arrows.length) {
+          console.warn('scholia: sequence stepper disabled — ' + texts.length +
+            ' message texts vs ' + arrows.length + ' arrows');
+        }
+        return null;
+      }
+      return { texts: texts, arrows: arrows };
+    }
+    attachStepper(fig, st) {
+      const slot = st.canvas.querySelector('.diagram-stepper');
+      const pairs = this.sequenceMessagePairs(st);
+      if (!pairs) { slot.hidden = true; return; }
+      const texts = pairs.texts, arrows = pairs.arrows, total = texts.length;
+      st.visibleSteps = total;  // start with the full conversation visible
+      const label = document.createElement('span');
+      label.className = 'step-label';
+      const applyStep = () => {
+        for (let i = 0; i < total; i++) {
+          texts[i].classList.toggle('seq-dim', i >= st.visibleSteps);
+          arrows[i].classList.toggle('seq-dim', i >= st.visibleSteps);
+        }
+        label.dataset.step = st.visibleSteps === total ? ('All ' + total + ' steps')
+          : st.visibleSteps === 0 ? 'Start'
+          : ('Step ' + st.visibleSteps + ' of ' + total);
+      };
+      const makeStepButton = (glyph, title, delta) => {
+        const b = document.createElement('button');
+        b.type = 'button'; b.textContent = glyph; b.title = title;
+        b.addEventListener('click', () => {
+          st.visibleSteps = Math.min(total, Math.max(0, st.visibleSteps + delta));
+          applyStep();
+        });
+        return b;
+      };
+      slot.appendChild(makeStepButton('‹', 'Previous message', -1));
+      slot.appendChild(label);
+      slot.appendChild(makeStepButton('›', 'Next message', 1));
+      applyStep();
+    }
+    // Mermaid joins an edge id's endpoints with '_' but also allows '_' INSIDE a node id, so
+    // "<from>_<to>" is ambiguous on its own: for edge L_api_auth_svc_0, a bare endsWith('_svc')
+    // test wrongly matches node svc. Splitting only where BOTH halves are real node ids
+    // removes the ambiguity; an unresolvable id matches nothing rather than guessing.
+    edgeTouchesNode(mid, token, nodeTokens) {
+      for (let i = mid.indexOf('_'); i !== -1; i = mid.indexOf('_', i + 1)) {
+        const from = mid.slice(0, i), to = mid.slice(i + 1);
+        if (nodeTokens.has(from) && nodeTokens.has(to) && (from === token || to === token)) return true;
+      }
+      return false;
+    }
+    nodeToken(node, svg, cfg) {
+      const suffix = node.id.slice((svg.id + cfg.nodePrefix).length);
+      return cfg.keepOrdinal ? suffix : suffix.replace(/-\d+$/, '');
+    }
+    attachNodeFocus(fig, st) {
+      st.canvas.addEventListener('click', (e) => {
+        if (st.suppressClick) { st.suppressClick = false; return; }  // that was a pan, not a click
+        if (e.target.closest('.diagram-toolbar')) return;
+        const svg = st.svg;
+        const node = e.target.closest('g.node');
+        if (!node || !svg.contains(node)) { this.clearFocus(svg); return; }  // empty-canvas click clears
+        const wasFocused = svg.classList.contains('focus-mode') && node.classList.contains('focused');
+        this.clearFocus(svg);
+        if (wasFocused) return;  // second click on the focused node = plain toggle-off
+        svg.classList.add('focus-mode');
+        node.classList.add('focused');
+        const cfg = DIAGRAM_FOCUS[fig.dataset.diagram];
+        if (!cfg || typeof cfg !== 'object') return;  // state/unknown: node-highlight-only
+        const token = this.nodeToken(node, svg, cfg);
+        const nodeTokens = new Set();
+        for (const n of svg.querySelectorAll('g.node')) nodeTokens.add(this.nodeToken(n, svg, cfg));
+        const edgePrefix = svg.id + cfg.edgeInfix;
+        for (const edge of svg.querySelectorAll(cfg.edges)) {
+          if (!edge.id.startsWith(edgePrefix)) continue;
+          const mid = edge.id.slice(edgePrefix.length).replace(/_\d+$/, '');  // "<from>_<to>"
+          if (this.edgeTouchesNode(mid, token, nodeTokens)) edge.classList.add('focused');
+        }
+      });
+    }
+    clearFocus(svg) {
+      svg.classList.remove('focus-mode');
+      for (const el of svg.querySelectorAll('.focused')) el.classList.remove('focused');
+    }
+    buildOverlay() {
+      // ONE shared overlay in document.body — outside main, so it can never enter the
+      // document hash. The expanded figure's canvas is MOVED here (listeners travel with it).
+      const ov = document.createElement('div');
+      ov.id = 'scholia-diagram-overlay';
+      const well = document.createElement('div');
+      well.className = 'overlay-well';
+      const closeBtn = document.createElement('button');
+      closeBtn.type = 'button'; closeBtn.className = 'overlay-close';
+      closeBtn.textContent = '×'; closeBtn.title = 'Close (Esc)';
+      closeBtn.addEventListener('click', () => this.closeOverlay());
+      ov.appendChild(well); ov.appendChild(closeBtn);
+      ov.addEventListener('click', (e) => { if (e.target === ov) this.closeOverlay(); });  // backdrop
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && this.overlayFig) this.closeOverlay();
+      });
+      document.body.appendChild(ov);
+      return ov;
+    }
+    openOverlay(fig) {
+      if (this.overlayFig) this.closeOverlay();  // one canvas at a time
+      const st = this.state(fig);
+      // Comment node marks the canvas's exact home slot for a byte-identical restore.
+      this.placeholder = document.createComment('scholia-diagram-canvas-placeholder');
+      st.canvas.parentNode.insertBefore(this.placeholder, st.canvas);
+      this.overlay.querySelector('.overlay-well').appendChild(st.canvas);
+      this.overlay.classList.add('open');
+      this.overlayFig = fig;
+      if (st.expandBtn) st.expandBtn.title = 'Close (Esc)';
+      st.preExpand = { scale: st.scale, tx: st.tx, ty: st.ty };
+      this.fitToView(fig);
+    }
+    // Scales the diagram to fill the overlay well on open, so a small diagram doesn't open
+    // small. Pan/zoom then work from this baseline; closing restores the pre-expand view.
+    // Deferred a frame on purpose: on the first open, measuring synchronously right after the
+    // overlay flips from display:none reads a not-yet-laid-out canvas, so the fit silently
+    // no-ops (observed: no transform applied on first expand, correct on every later one).
+    fitToView(fig) {
+      requestAnimationFrame(() => {
+        const st = this.state(fig);
+        if (this.overlayFig !== fig) return;          // closed again before the frame landed
+        const box = st.svg.getBoundingClientRect();
+        const natW = box.width / (st.scale || 1), natH = box.height / (st.scale || 1);
+        const availW = st.canvas.clientWidth, availH = st.canvas.clientHeight;
+        if (!natW || !natH || !availW || !availH) return;
+        const fit = Math.min(availW / natW, availH / natH);
+        st.scale = Math.min(DIAGRAM_ZOOM_MAX, Math.max(DIAGRAM_ZOOM_MIN, fit));
+        st.tx = 0; st.ty = 0;
+        this.applyTransform(fig);
+      });
+    }
+    closeOverlay() {
+      if (!this.overlayFig) return;
+      const st = this.state(this.overlayFig);
+      this.placeholder.parentNode.replaceChild(st.canvas, this.placeholder);
+      this.placeholder = null;
+      if (st.expandBtn) st.expandBtn.title = 'Expand';
+      if (st.preExpand) {
+        st.scale = st.preExpand.scale; st.tx = st.preExpand.tx; st.ty = st.preExpand.ty;
+        st.preExpand = null;
+        this.applyTransform(this.overlayFig);
+      }
+      this.overlayFig = null;
+      this.overlay.classList.remove('open');
+    }
+  }
+
   new ScholiaApp().init();
   // After init on purpose: DocModel captures the pristine hash first; diagram SVG lands async and never affects it.
-  // PR3 chains .then() on this promise — that's why initMermaid returns one.
-  initMermaid().catch(e => console.error('scholia: mermaid pass failed', e));
+  // The runtime chains on the render promise so it only ever sees finished SVG; its failure
+  // is caught here and can never break commenting (ScholiaApp is already initialized above).
+  initMermaid().then(() => {
+    new DiagramRuntime(document.querySelector('main')).enhanceAll();
+  }).catch(e => console.error('scholia: mermaid pass failed', e));
 })();
 </script>
 </body>
