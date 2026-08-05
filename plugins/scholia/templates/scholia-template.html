@@ -106,6 +106,17 @@
   table.sch-matrix th { background: var(--code-bg); }
   table.sch-matrix th, table.sch-matrix td { border: 1px solid var(--rule); padding: 5px 8px; font-size: 12.5px; }
 
+  /* Diagram figures — mermaid renders into .diagram-canvas; figcaption is the caption strip. */
+  figure.diagram { border: 1px solid var(--rule); border-radius: 11px; margin: 14px 0; padding: 0; overflow: hidden; background: var(--panel); }
+  figure.diagram .diagram-canvas { padding: 12px; overflow: auto; }
+  figure.diagram figcaption { border-top: 1px solid var(--rule); background: var(--code-bg); padding: 8px 14px; font-size: 12.5px; color: var(--ink-soft); }
+  /* Error card is pure CSS-generated content off the figure's data attrs, so it
+     never enters main.textContent and can't shift the document hash. */
+  figure.diagram.diagram-error .diagram-canvas { display: none; }
+  figure.diagram.diagram-error pre.mermaid { display: none; }  /* canvas-less figures: never show the mangled pre above the ::after source */
+  figure.diagram.diagram-error::before { content: '⚠ Diagram failed to render: ' attr(data-error-message); display: block; padding: 10px 14px; background: var(--c-bad-soft); color: var(--c-bad); font-size: 13px; font-weight: 600; }
+  figure.diagram.diagram-error::after { content: attr(data-source); display: block; white-space: pre-wrap; font-family: var(--font-mono); font-size: 12.5px; padding: 12px 14px; background: var(--code-bg); }
+
   /* Header bar */
   header.bar { position: fixed; top: 0; left: 0; right: 0; height: 44px; background: rgba(250,250,247,0.92); backdrop-filter: blur(8px); border-bottom: 1px solid var(--rule); display: flex; align-items: center; justify-content: flex-end; padding: 0 20px; gap: 8px; z-index: 100; }
   header.bar button { font-family: inherit; font-size: 13px; padding: 6px 12px; border: 1px solid var(--rule); background: var(--panel); border-radius: 4px; cursor: pointer; color: var(--ink); }
@@ -283,11 +294,14 @@
   </div>
 </div>
 
+<!-- vendor/splice-mermaid.sh inlines mermaid.min.js at the SLOT below; it must stay before the engine script -->
+<!-- MERMAID SLOT -->
 <script>
 (function() {
   // ---------- Module constants + helpers ----------
   const FILENAME = location.pathname.split('/').pop() || 'document';
   const COMMENTABLE_SELECTOR = 'main p, main li, main h2, main h3, main h4, main blockquote, main pre .code-line';
+  const DIAGRAM_ERROR_MAX_CHARS = 200;  // keeps the ::before error strip to one readable line
 
   function escapeHtml(s) {
     return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -1123,7 +1137,89 @@
     }
   }
 
+  // ---------- Mermaid diagram rendering ----------
+  // Flips a figure to its error card; the ::before strip reads data-error-message.
+  function markError(fig, message) {
+    fig.classList.add('diagram-error');
+    fig.dataset.errorMessage = String(message).slice(0, DIAGRAM_ERROR_MAX_CHARS);
+  }
+  // Reads the doc's semantic tokens for mermaid's base theme, warning per empty
+  // read so a doc with an incomplete :root fails loudly. Extra reads (--c-good,
+  // --c-bad, --c-purple, --rule) are deliberate self-checks for future diagram types.
+  function mermaidThemeVariables() {
+    const rootStyle = getComputedStyle(document.documentElement);
+    const token = (name) => {
+      const v = rootStyle.getPropertyValue(name).trim();
+      if (!v) console.warn('scholia: token ' + name + ' empty');
+      return v;
+    };
+    const info = token('--c-info');
+    token('--c-good'); token('--c-bad'); token('--c-purple'); token('--rule');
+    return {
+      primaryColor: token('--c-info-soft'),
+      primaryBorderColor: info,
+      primaryTextColor: token('--ink'),
+      lineColor: token('--ink-soft'),
+      actorBorder: info,
+      actorBkg: token('--bg'),
+      noteBkgColor: token('--c-warn-soft'),
+      noteBorderColor: token('--c-warn'),
+      // Explicit stack — 'inherit' would resolve to the pre's mono at render but
+      // not at mermaid's measurement, clipping every label box.
+      fontFamily: '-apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", sans-serif'
+    };
+  }
+  function initMermaid() {
+    const figures = Array.from(document.querySelectorAll('main figure.diagram'));
+    if (typeof window.mermaid === 'undefined') {
+      if (figures.length > 0) {
+        console.warn('scholia: mermaid library missing but diagram figures present');
+        for (const fig of figures) {
+          const pre = fig.querySelector('pre.mermaid');
+          if (!pre) continue;
+          fig.dataset.source = pre.textContent;
+          markError(fig, 'mermaid library missing');
+        }
+      }
+      return Promise.resolve();
+    }
+    try {
+      mermaid.initialize({
+        startOnLoad: false,
+        securityLevel: 'strict',
+        suppressErrorRendering: true,
+        theme: 'base',
+        themeVariables: mermaidThemeVariables()
+      });
+    } catch (e) {
+      for (const fig of figures) {
+        const pre = fig.querySelector('pre.mermaid');
+        if (!pre) continue;
+        fig.dataset.source = pre.textContent;
+        markError(fig, 'mermaid init failed: ' + String((e && e.message) || e || 'unknown error'));
+      }
+      return Promise.resolve();
+    }
+    return (async () => {
+      // Sequential so each failure attributes to its own figure.
+      for (const fig of figures) {
+        const pre = fig.querySelector('pre.mermaid');
+        if (!pre) continue;
+        // Snapshot source before run — mermaid.run replaces the pre's content.
+        fig.dataset.source = pre.textContent;
+        try {
+          await mermaid.run({ nodes: [pre] });
+        } catch (e) {
+          markError(fig, String((e && e.message) || e || 'unknown error'));
+        }
+      }
+    })();
+  }
+
   new ScholiaApp().init();
+  // After init on purpose: DocModel captures the pristine hash first; diagram SVG lands async and never affects it.
+  // PR3 chains .then() on this promise — that's why initMermaid returns one.
+  initMermaid().catch(e => console.error('scholia: mermaid pass failed', e));
 })();
 </script>
 </body>
