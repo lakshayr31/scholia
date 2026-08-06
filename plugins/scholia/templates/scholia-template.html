@@ -4,18 +4,22 @@
 <meta charset="utf-8">
 <title>__TITLE__</title>
 <style>
+  /* Notion/Linear light palette: white page, neutral greys, indigo chrome.
+     --accent stays RESERVED for comment machinery and is deliberately indigo rather than
+     blue — blue would read as the content-semantic --c-info, and annotation affordances
+     must stay visually distinct from document content. */
   :root {
-    --bg: #fafaf7;
-    --panel: #ffffff;
-    --ink: #1a1a1a;
-    --ink-soft: #555;
-    --rule: #e5e3dd;
-    --accent: #c25e1a;
-    --accent-soft: #fde9d7;
-    --highlight: #fff3a8;
-    --highlight-active: #ffd54a;
-    --code-bg: #f3f0e8;
-    --shadow: 0 1px 2px rgba(0,0,0,0.06), 0 8px 24px rgba(0,0,0,0.06);
+    --bg: #ffffff;
+    --panel: #f7f7f8;
+    --ink: #17181a;
+    --ink-soft: #6b6f76;
+    --rule: #e4e4e7;
+    --accent: #5e6ad2;
+    --accent-soft: #eef0fb;
+    --highlight: #fdecc8;
+    --highlight-active: #f7cf7a;
+    --code-bg: #f6f6f7;
+    --shadow: 0 1px 2px rgba(0,0,0,0.04), 0 4px 12px rgba(0,0,0,0.06);
   }
   * { box-sizing: border-box; }
   html, body { margin: 0; padding: 0; background: var(--bg); color: var(--ink); font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", sans-serif; font-size: 15px; line-height: 1.55; }
@@ -57,12 +61,108 @@
   th { font-weight: 600; color: var(--ink-soft); font-size: 13px; }
   blockquote { margin: 12px 0; padding: 8px 16px; border-left: 3px solid var(--rule); color: var(--ink-soft); }
 
+  /* Semantic color components — content-semantic, class-gated additions only.
+     --accent (orange) stays reserved for comment machinery; these tokens color document content:
+     info = primary flow / the thing being built, good = success/verified, warn = waiting/caution/trap,
+     bad = failure/gap, purple = external systems, muted = inactive/intentionally-skipped. */
+  :root {
+    --c-info: #0969da;
+    --c-good: #1a7f37;
+    --c-warn: #9a6700;
+    --c-bad: #cf222e;
+    --c-purple: #8250df;
+    --c-muted: var(--ink-soft);
+    --c-info-soft: #ddf4ff;
+    --c-good-soft: #dafbe1;
+    --c-warn-soft: #fff8c5;
+    --c-bad-soft: #ffebe9;
+    --c-purple-soft: #fbefff;
+    --font-mono: "SF Mono", Menlo, Consolas, monospace;
+  }
+  .sch-pill { display: inline-block; font-size: 10px; font-weight: 700; letter-spacing: 0.03em; border-radius: 5px; padding: 1px 7px; color: #fff; vertical-align: middle; }
+  .sch-pill-info { background: var(--c-info); }
+  .sch-pill-good { background: var(--c-good); }
+  .sch-pill-warn { background: var(--c-warn); }
+  .sch-pill-bad { background: var(--c-bad); }
+  .sch-pill-purple { background: var(--c-purple); }
+  .sch-pill-muted { background: var(--c-muted); }
+  /* Bare notes default to the caution look because unlabeled callouts are most often traps/caveats; variants recolor the border+background pair. */
+  .sch-note { border-left: 3px solid var(--c-warn); background: var(--c-warn-soft); border-radius: 0 8px 8px 0; padding: 10px 14px; margin: 12px 0; font-size: 13.5px; }
+  .sch-note b, .sch-note strong { color: var(--c-warn); }
+  .sch-note-info { border-left-color: var(--c-info); background: var(--c-info-soft); }
+  .sch-note-info b, .sch-note-info strong { color: var(--c-info); }
+  .sch-note-good { border-left-color: var(--c-good); background: var(--c-good-soft); }
+  .sch-note-good b, .sch-note-good strong { color: var(--c-good); }
+  .sch-note-bad { border-left-color: var(--c-bad); background: var(--c-bad-soft); }
+  .sch-note-bad b, .sch-note-bad strong { color: var(--c-bad); }
+  .sch-decision { border: 2px solid var(--c-info); border-radius: 10px; padding: 14px 18px; background: var(--c-info-soft); margin: 16px 0; font-size: 14.5px; }
+  .sch-decision b, .sch-decision strong { color: var(--c-info); }
+  .sch-yes { color: var(--c-good); font-weight: 700; }
+  .sch-no { color: var(--c-bad); font-weight: 700; }
+  .sch-wait { color: var(--c-warn); font-weight: 700; }
+  .sch-noop { color: var(--c-muted); font-weight: 700; }
+  /* Markup contract: <div class="sch-card"><div class="top"><span class="name">…</span><span class="sch-pill sch-pill-…">…</span></div><div class="id">…</div>…</div> */
+  .sch-card { border: 1px solid var(--rule); border-radius: 11px; padding: 13px 16px; margin: 14px 0; background: var(--panel); }
+  .sch-card .top { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+  .sch-card .name { font-weight: 600; font-size: 15px; }
+  .sch-card .id { font-family: var(--font-mono); font-size: 12px; color: var(--ink-soft); margin-top: 2px; }
+  /* Opt-in tinted table — bare table/th/td untouched (base table rule already collapses borders). */
+  table.sch-matrix th { background: var(--code-bg); }
+  table.sch-matrix th, table.sch-matrix td { border: 1px solid var(--rule); padding: 5px 8px; font-size: 12.5px; }
+
+  /* Diagram figures — mermaid renders into .diagram-canvas; figcaption is the caption strip. */
+  figure.diagram { border: 1px solid var(--rule); border-radius: 11px; margin: 14px 0; padding: 0; overflow: hidden; background: var(--panel); }
+  figure.diagram figcaption { border-top: 1px solid var(--rule); background: var(--code-bg); padding: 8px 14px; font-size: 12.5px; color: var(--ink-soft); }
+  /* Error card is pure CSS-generated content off the figure's data attrs, so it
+     never enters main.textContent and can't shift the document hash. */
+  figure.diagram.diagram-error .diagram-canvas { display: none; }
+  figure.diagram.diagram-error pre.mermaid { display: none; }  /* canvas-less figures: never show the mangled pre above the ::after source */
+  figure.diagram.diagram-error::before { content: '⚠ Diagram failed to render: ' attr(data-error-message); display: block; padding: 10px 14px; background: var(--c-bad-soft); color: var(--c-bad); font-size: 13px; font-weight: 600; }
+  figure.diagram.diagram-error::after { content: attr(data-source); display: block; white-space: pre-wrap; font-family: var(--font-mono); font-size: 12.5px; padding: 12px 14px; background: var(--code-bg); }
+
+  /* Diagram interaction runtime (PR3) — toolbar, focus dim, sequence stepper, expand overlay.
+     Rules key off .diagram-canvas (not figure.diagram) so they keep applying after the
+     canvas travels into the expand overlay. */
+  .diagram-canvas { position: relative; padding: 12px; overflow: auto; }
+  .diagram-toolbar { position: absolute; top: 8px; right: 8px; display: flex; gap: 6px; align-items: center; z-index: 5; }
+  .diagram-toolbar button { border: 1px solid var(--rule); background: var(--panel); color: var(--ink-soft); border-radius: 7px; width: 26px; height: 26px; font-size: 14px; line-height: 1; padding: 0; cursor: pointer; }
+  .diagram-toolbar button:hover { color: var(--ink); border-color: var(--ink-soft); }
+  .diagram-stepper { display: flex; gap: 4px; align-items: center; margin-left: 6px; }
+  /* an explicit display beats the UA's [hidden] rule, so restate it — the runtime hides
+     this slot via the hidden attribute when a diagram has no steppable messages. */
+  .diagram-stepper[hidden] { display: none; }
+  /* Label text is CSS-generated off data-step. The document hash is safe regardless:
+     DocModel captures it once, before this runtime ever runs, and never recomputes it
+     (the toolbar's own buttons DO add text nodes inside main). The real benefit here is
+     that a generated label isn't selectable text, so it can't land in a comment quote. */
+  /* min-width holds the widest generated label ("All N steps") so the ‹ › buttons don't
+     shift sideways as the user steps through a sequence. */
+  .diagram-stepper .step-label { font-size: 12px; color: var(--ink-soft); min-width: 74px; text-align: center; }
+  .diagram-stepper .step-label::after { content: attr(data-step); }
+  .seq-dim { opacity: .15; }
+  /* Focus mode: dim unfocused nodes + the edge kinds with a pinned node↔edge id mapping.
+     state path.transition is deliberately absent (edge ids carry no node reference —
+     node-highlight-only degradation, see the runtime's fixture notes).
+     Any edge selector added to DIAGRAM_FOCUS must also be added HERE, or its edges will
+     match in JS but never visibly dim. */
+  .diagram-canvas svg.focus-mode g.node:not(.focused),
+  .diagram-canvas svg.focus-mode path.flowchart-link:not(.focused),
+  .diagram-canvas svg.focus-mode path.relation:not(.focused),
+  .diagram-canvas svg.focus-mode path.relationshipLine:not(.focused) { opacity: .15; }
+  #scholia-diagram-overlay { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; background: rgba(0,0,0,.45); z-index: 380; }
+  #scholia-diagram-overlay.open { display: flex; }
+  /* Fills the viewport rather than shrink-wrapping the diagram, so Expand always expands;
+     the runtime scales the SVG to fit this box on open. */
+  #scholia-diagram-overlay .overlay-well { position: relative; background: var(--panel); border: 1px solid var(--rule); border-radius: 12px; width: 92vw; height: 88vh; overflow: auto; padding: 10px; box-shadow: var(--shadow); }
+  #scholia-diagram-overlay .overlay-well > .diagram-canvas { width: 100%; height: 100%; }
+  #scholia-diagram-overlay .overlay-close { position: absolute; top: 12px; right: 18px; background: transparent; border: none; color: #fff; font-size: 26px; line-height: 1; cursor: pointer; padding: 4px; }
+
   /* Header bar */
-  header.bar { position: fixed; top: 0; left: 0; right: 0; height: 44px; background: rgba(250,250,247,0.92); backdrop-filter: blur(8px); border-bottom: 1px solid var(--rule); display: flex; align-items: center; justify-content: flex-end; padding: 0 20px; gap: 8px; z-index: 100; }
+  header.bar { position: fixed; top: 0; left: 0; right: 0; height: 44px; background: rgba(255,255,255,0.92); backdrop-filter: blur(8px); border-bottom: 1px solid var(--rule); display: flex; align-items: center; justify-content: flex-end; padding: 0 20px; gap: 8px; z-index: 100; }
   header.bar button { font-family: inherit; font-size: 13px; padding: 6px 12px; border: 1px solid var(--rule); background: var(--panel); border-radius: 4px; cursor: pointer; color: var(--ink); }
   header.bar button:hover { border-color: var(--accent); color: var(--accent); }
   header.bar button.primary { background: var(--accent); color: white; border-color: var(--accent); }
-  header.bar button.primary:hover { background: #a44d12; color: white; }
+  header.bar button.primary:hover { background: #4c56c0; color: white; }
 
   /* Per-block gutter button */
   .commentable { position: relative; }
@@ -109,8 +209,8 @@
   .block-comment-hl:hover, .block-comment-hl.active { background: var(--highlight-active); }
   .block-comment-hl > .block-hl-badge { position: absolute; top: -10px; right: -8px; min-width: 16px; height: 16px; padding: 0 4px; background: var(--accent); color: white; border-radius: 8px; font-size: 10px; line-height: 14px; font-weight: 600; display: flex; align-items: center; justify-content: center; z-index: 10; }
   /* Resolved selection block — greyed + struck (matches the resolved line/card look). */
-  .block-comment-hl.resolved { background: #e8e8e5; color: #999; text-decoration: line-through; }
-  .block-comment-hl.resolved > .block-hl-badge { background: #bbb; text-decoration: none; }
+  .block-comment-hl.resolved { background: #ececee; color: #9a9ca1; text-decoration: line-through; }
+  .block-comment-hl.resolved > .block-hl-badge { background: #b4b6bb; text-decoration: none; }
   /* Carried-over selection block — accent ring, mirroring the carried marker. */
   .block-comment-hl.carried { box-shadow: 0 0 0 1px var(--accent) inset; }
 
@@ -138,7 +238,7 @@
   #scholia-confirm p { margin: 0 0 16px; font-size: 14px; line-height: 1.45; color: var(--ink); }
   #scholia-confirm .actions { display: flex; gap: 8px; justify-content: flex-end; }
   #scholia-confirm button { font-family: inherit; font-size: 13px; padding: 6px 14px; border: 1px solid var(--rule); background: var(--panel); border-radius: 4px; cursor: pointer; color: var(--ink); }
-  #scholia-confirm button.danger { background: #b23a2e; color: #fff; border-color: #b23a2e; }
+  #scholia-confirm button.danger { background: #dc2626; color: #fff; border-color: #dc2626; }
 
   /* Sidebar */
   aside.sidebar { position: fixed; top: 44px; right: 0; bottom: 0; width: 360px; background: var(--panel); border-left: 1px solid var(--rule); overflow-y: auto; padding: 20px; display: none; }
@@ -167,11 +267,11 @@
   .resolve-all { width: 100%; font-family: inherit; font-size: 12px; padding: 7px 8px; margin-bottom: 12px; border: 1px solid var(--accent); background: var(--accent-soft); color: var(--accent); border-radius: 4px; cursor: pointer; font-weight: 600; }
   .resolve-all:hover { background: var(--accent); color: white; }
   .comment-item.resolved { opacity: 0.6; }
-  .comment-item.resolved .quote { background: #e8e8e5; color: #999; text-decoration: line-through; }
+  .comment-item.resolved .quote { background: #ececee; color: #9a9ca1; text-decoration: line-through; }
 
   /* Doc highlight — resolved (greyed / struck) + carried-over (rotate glyph) */
-  .block-badge.resolved { background: #bbb; }
-  .has-block-comment.resolved { box-shadow: inset 3px 0 0 #bbb; }
+  .block-badge.resolved { background: #b4b6bb; }
+  .has-block-comment.resolved { box-shadow: inset 3px 0 0 #b4b6bb; }
   .block-badge.carried::after { content: '↻'; position: absolute; top: -7px; right: -7px; font-size: 9px; line-height: 1; background: var(--panel); color: var(--accent); border: 1px solid var(--accent); border-radius: 6px; padding: 1px 2px; }
 </style>
 </head>
@@ -234,17 +334,26 @@
   </div>
 </div>
 
+<!-- vendor/splice-mermaid.sh inlines mermaid.min.js at the SLOT below; it must stay before the engine script -->
+<!-- MERMAID SLOT -->
 <script>
 (function() {
   // ---------- Module constants + helpers ----------
   const FILENAME = location.pathname.split('/').pop() || 'document';
   const COMMENTABLE_SELECTOR = 'main p, main li, main h2, main h3, main h4, main blockquote, main pre .code-line';
+  const DIAGRAM_ERROR_MAX_CHARS = 200;  // keeps the ::before error strip to one readable line
 
   function escapeHtml(s) {
     return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   }
   function isExcluded(el) {
     return !!el.closest('nav.toc, aside, header, #compose, #selection-toolbar');
+  }
+  // Diagram subtrees are invisible to the comment engine — mermaid replaces its
+  // source with rendered SVG after anchoring, so anything commentable inside
+  // would shift block ordinals. Covers bare pre.mermaid outside a figure too.
+  function isEngineInert(el) {
+    return !!el.closest('figure.diagram, pre.mermaid');
   }
   const BUTTON_LABELS = { resolve: 'Resolve', reopen: 'Reopen', jump: 'Jump', edit: 'Edit', delete: 'Delete' };
 
@@ -364,6 +473,9 @@
     splitCodeLines() {
       this.mainEl.querySelectorAll('pre').forEach(pre => {
         if (pre.dataset.linesSplit) return;
+        // Diagram source is never split into code lines (language-mermaid still is
+        // — .mermaid is a class-token match, not a substring match).
+        if (isEngineInert(pre)) return;
         const code = pre.querySelector('code') || pre;
         const text = code.textContent;
         const lines = text.split('\n');
@@ -394,11 +506,12 @@
       return { sectionId: '__document__', sectionTitle: h1 ? h1.textContent.trim() : 'document' };
     }
     deriveBlockId(el) {
+      if (isEngineInert(el)) return null;   // inert elements have no block identity
       const section = this.nearestSection(el);
       const root = section || this.mainEl;
       const tag = el.tagName.toLowerCase();
       const sel = (el.classList.contains('code-line')) ? '.code-line' : tag;
-      const peers = Array.from(root.querySelectorAll(sel));
+      const peers = Array.from(root.querySelectorAll(sel)).filter(peer => !isEngineInert(peer));
       const idx = peers.indexOf(el);
       const prefix = section ? section.id : 'doc';
       return `block-${prefix}-${sel.replace('.','')}-${idx}`;
@@ -406,6 +519,7 @@
     findBlockElement(blockId) {
       const candidates = document.querySelectorAll(COMMENTABLE_SELECTOR);
       for (const el of candidates) {
+        if (isEngineInert(el)) continue;
         if (this.deriveBlockId(el) === blockId) return el;
       }
       return null;
@@ -418,6 +532,7 @@
     blockIdsForRange(range) {
       const ids = [];
       document.querySelectorAll(COMMENTABLE_SELECTOR).forEach(block => {
+        if (isEngineInert(block)) return;
         if (range.intersectsNode(block)) ids.push(this.deriveBlockId(block));
       });
       return ids;
@@ -430,6 +545,7 @@
       return {
         acceptNode: (node) => {
           if (!node.parentElement) return NodeFilter.FILTER_REJECT;
+          if (isEngineInert(node.parentElement)) return NodeFilter.FILTER_REJECT;
           if (node.parentElement.closest('script, style, .add-line-comment, .block-badge, .block-hl-badge, #compose, #selection-toolbar, aside, header')) return NodeFilter.FILTER_REJECT;
           return NodeFilter.FILTER_ACCEPT;
         }
@@ -851,7 +967,7 @@
     }
     decorateCommentableBlocks() {
       document.querySelectorAll(COMMENTABLE_SELECTOR).forEach(el => {
-        if (isExcluded(el)) return;
+        if (isExcluded(el) || isEngineInert(el)) return;
         if (el.dataset.decorated) return;
         el.classList.add('commentable');
         el.dataset.decorated = '1';
@@ -974,6 +1090,12 @@
               ? range.startContainer
               : range.startContainer.parentElement;
             const block = startEl ? startEl.closest(COMMENTABLE_SELECTOR) : null;
+            if (block && isEngineInert(block)) {
+              // Anchored inside a diagram — inert; bail rather than create a
+              // comment born detached with a false "original text removed" label.
+              this.$toolbar.style.display = 'none';
+              return;
+            }
             if (block) blockIds = [this.doc.deriveBlockId(block)];
           }
           this.pending = {
@@ -1055,7 +1177,421 @@
     }
   }
 
+  // ---------- Mermaid diagram rendering ----------
+  // Flips a figure to its error card; the ::before strip reads data-error-message.
+  function markError(fig, message) {
+    fig.classList.add('diagram-error');
+    fig.dataset.errorMessage = String(message).slice(0, DIAGRAM_ERROR_MAX_CHARS);
+  }
+  // Reads the doc's semantic tokens for mermaid's base theme, warning per empty
+  // read so a doc with an incomplete :root fails loudly. Extra reads (--c-good,
+  // --c-bad, --c-purple, --rule) are deliberate self-checks for future diagram types.
+  function mermaidThemeVariables() {
+    const rootStyle = getComputedStyle(document.documentElement);
+    const token = (name) => {
+      const v = rootStyle.getPropertyValue(name).trim();
+      if (!v) console.warn('scholia: token ' + name + ' empty');
+      return v;
+    };
+    const info = token('--c-info');
+    token('--c-good'); token('--c-bad'); token('--c-purple'); token('--rule');
+    return {
+      primaryColor: token('--c-info-soft'),
+      primaryBorderColor: info,
+      primaryTextColor: token('--ink'),
+      lineColor: token('--ink-soft'),
+      actorBorder: info,
+      actorBkg: token('--bg'),
+      noteBkgColor: token('--c-warn-soft'),
+      noteBorderColor: token('--c-warn'),
+      // Explicit stack — 'inherit' would resolve to the pre's mono at render but
+      // not at mermaid's measurement, clipping every label box.
+      fontFamily: '-apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", sans-serif'
+    };
+  }
+  function initMermaid() {
+    const figures = Array.from(document.querySelectorAll('main figure.diagram'));
+    if (typeof window.mermaid === 'undefined') {
+      if (figures.length > 0) {
+        console.warn('scholia: mermaid library missing but diagram figures present');
+        for (const fig of figures) {
+          const pre = fig.querySelector('pre.mermaid');
+          if (!pre) continue;
+          fig.dataset.source = pre.textContent;
+          markError(fig, 'mermaid library missing');
+        }
+      }
+      return Promise.resolve();
+    }
+    try {
+      mermaid.initialize({
+        startOnLoad: false,
+        securityLevel: 'strict',
+        suppressErrorRendering: true,
+        theme: 'base',
+        themeVariables: mermaidThemeVariables()
+      });
+    } catch (e) {
+      for (const fig of figures) {
+        const pre = fig.querySelector('pre.mermaid');
+        if (!pre) continue;
+        fig.dataset.source = pre.textContent;
+        markError(fig, 'mermaid init failed: ' + String((e && e.message) || e || 'unknown error'));
+      }
+      return Promise.resolve();
+    }
+    return (async () => {
+      // Sequential so each failure attributes to its own figure.
+      for (const fig of figures) {
+        const pre = fig.querySelector('pre.mermaid');
+        if (!pre) continue;
+        // Snapshot source before run — mermaid.run replaces the pre's content.
+        fig.dataset.source = pre.textContent;
+        try {
+          await mermaid.run({ nodes: [pre] });
+        } catch (e) {
+          markError(fig, String((e && e.message) || e || 'unknown error'));
+        }
+      }
+    })();
+  }
+
+  // ---------- Diagram interaction runtime (PR3) ----------
+  /* Fixture-pinned DOM observations — recorded 2026-08-05 from a real Chrome render of the
+     vendored mermaid 11.16.0 (JS readback of the live SVG, one fixture per diagram type,
+     sequence fixture included a self-message B->>B). THE SELECTORS BELOW ARE THE OBSERVED
+     ONES, not documentation guesses:
+
+     flowchart  root svg class "flowchart" (aria-roledescription "flowchart-v2")
+                nodes  g.node        id "<svgId>-flowchart-<rawId>-<n>" — raw id verbatim,
+                                     hyphens intact: "mermaid-…-flowchart-api-gw-0"
+                edges  path.flowchart-link
+                                     id "<svgId>-L_<from>_<to>_<n>" e.g. "…-L_api-gw_auth-svc_0"
+                                     class "edge-thickness-normal edge-pattern-solid … flowchart-link"
+                                     LS-<from>/LE-<to> endpoint classes: ABSENT (LLD guess denied)
+                                     → mapping parses the edge id instead.
+     class      nodes  g.node        id "<svgId>-classId-<Name>-<n>"
+                edges  path.relation id "<svgId>-id_<From>_<To>_<n>"
+     er         nodes  g.node        id "<svgId>-entity-<NAME>-<n>" (hyphens in names intact:
+                                     "…-entity-LINE-ITEM-2")
+                edges  path.relationshipLine
+                                     id "<svgId>-id_<fromSuffix>_<toSuffix>_<n>" where each side
+                                     is the FULL node suffix incl. ordinal ("entity-CUSTOMER-0")
+     state      nodes  g.node        id "<svgId>-state-<Name>-<n>" (class "node statediagram-state";
+                                     start/end pseudo-states "node default")
+                edges  path.transition
+                                     id "<svgId>-edge<N>" — NO node reference at all
+                                     → node-highlight-only degradation for state diagrams.
+     sequence   text.messageText count === (.messageLine0, .messageLine1) count in DOM order
+                (7 === 7 WITH the self-message). Solid arrow = <line class="messageLine0">,
+                dashed reply = <line class="messageLine1">, self-message = <path
+                class="messageLine0"> (tag differs, class does not — the combined selector
+                catches both). Actors are .actor / line.actor-line, never dimmed. */
+
+  // Per-type focus config. edgeInfix joins svg.id to the edge id's "<from>_<to>_<n>" middle;
+  // nodePrefix joins svg.id to the node id's token. keepOrdinal: er edge ids reference the
+  // node's FULL suffix including its trailing ordinal, the other types drop it.
+  // Any edge selector added here must also be added to the svg.focus-mode dim rule in CSS,
+  // or its edges match in JS but never visibly dim.
+  const DIAGRAM_FOCUS = {
+    flowchart: { edges: 'path.flowchart-link',   edgeInfix: '-L_',  nodePrefix: '-flowchart-', keepOrdinal: false },
+    class:     { edges: 'path.relation',         edgeInfix: '-id_', nodePrefix: '-classId-',   keepOrdinal: false },
+    er:        { edges: 'path.relationshipLine', edgeInfix: '-id_', nodePrefix: '-',           keepOrdinal: true },
+    state:     null  // path.transition ids carry no node reference — node-highlight-only
+  };
+  const DIAGRAM_ZOOM_MIN = 0.5, DIAGRAM_ZOOM_MAX = 4, DIAGRAM_ZOOM_STEP = 1.1;
+  const DIAGRAM_DRAG_SUPPRESS_PX = 5;  // cumulative drag beyond this swallows the trailing click
+
+  class DiagramRuntime {
+    constructor(mainEl) {
+      this.root = mainEl;
+      // figure → {scale, tx, ty (pan offset in px), visibleSteps (message count shown;
+      //           0 = none), suppressClick, canvas, svg, preExpand (transform before Expand)}
+      this.states = new WeakMap();
+      this.overlayFig = null;            // figure whose canvas currently lives in the overlay
+      this.placeholder = null;           // comment node holding the canvas's home position
+      this.overlay = this.buildOverlay();
+    }
+    state(fig) {
+      let s = this.states.get(fig);
+      if (!s) { s = { scale: 1, tx: 0, ty: 0, visibleSteps: 0, suppressClick: false, canvas: null, svg: null, preExpand: null }; this.states.set(fig, s); }
+      return s;
+    }
+    enhanceAll() {
+      for (const fig of this.root.querySelectorAll('figure.diagram')) {
+        if (fig.classList.contains('diagram-error')) continue;
+        // A second pass would double-bind every listener (shared pan state, per-closure
+        // drag vars → double-speed pan). dataset never touches textContent, so it's hash-safe.
+        if (fig.dataset.diagramEnhanced) continue;
+        const canvas = fig.querySelector('.diagram-canvas');
+        const svg = canvas && canvas.querySelector('svg');
+        if (!svg) continue;
+        const st = this.state(fig);
+        st.canvas = canvas; st.svg = svg;
+        fig.dataset.diagramEnhanced = '1';
+        this.buildToolbar(fig, st);
+        this.attachPanZoom(fig, st);
+        if (fig.dataset.diagram === 'sequence') this.attachStepper(fig, st);
+        else this.attachNodeFocus(fig, st);
+      }
+    }
+    buildToolbar(fig, st) {
+      const bar = document.createElement('div');
+      bar.className = 'diagram-toolbar';
+      const addToolbarButton = (label, title, onClick) => {
+        const b = document.createElement('button');
+        b.type = 'button'; b.textContent = label; b.title = title;
+        b.addEventListener('click', onClick);
+        bar.appendChild(b);
+        return b;
+      };
+      addToolbarButton('+', 'Zoom in — or Ctrl/Cmd + scroll', () => this.zoomBy(fig, DIAGRAM_ZOOM_STEP));
+      addToolbarButton('−', 'Zoom out', () => this.zoomBy(fig, 1 / DIAGRAM_ZOOM_STEP));
+      addToolbarButton('⟳', 'Reset view', () => this.resetView(fig));
+      // ⤢ is the conventional expand affordance. The same button closes while expanded,
+      // since it travels into the overlay with the canvas.
+      st.expandBtn = addToolbarButton('⤢', 'Expand', () => {
+        if (this.overlayFig === fig) this.closeOverlay();
+        else this.openOverlay(fig);
+      });
+      const stepperSlot = document.createElement('div');
+      stepperSlot.className = 'diagram-stepper';
+      bar.appendChild(stepperSlot);
+      st.canvas.appendChild(bar);  // inside the canvas so it travels into the overlay with it
+    }
+    // anchorX/anchorY (canvas-relative) stay put across the zoom: with transform-origin 0 0,
+    // holding a point fixed means t' = a - (a - t) * (s'/s). Toolbar zooms pass no anchor and
+    // fall back to the canvas centre, which reads as zooming "into the diagram".
+    zoomBy(fig, factor, anchorX, anchorY) {
+      const st = this.state(fig);
+      const before = st.scale;
+      st.scale = Math.min(DIAGRAM_ZOOM_MAX, Math.max(DIAGRAM_ZOOM_MIN, st.scale * factor));
+      const ratio = st.scale / before;
+      if (ratio !== 1) {
+        const ax = anchorX === undefined ? st.canvas.clientWidth / 2 : anchorX;
+        const ay = anchorY === undefined ? st.canvas.clientHeight / 2 : anchorY;
+        st.tx = ax - (ax - st.tx) * ratio;
+        st.ty = ay - (ay - st.ty) * ratio;
+      }
+      this.applyTransform(fig);
+    }
+    resetView(fig) {
+      const st = this.state(fig);
+      st.scale = 1; st.tx = 0; st.ty = 0;
+      this.applyTransform(fig);
+    }
+    applyTransform(fig) {
+      const st = this.state(fig);
+      st.svg.style.transformOrigin = '0 0';
+      st.svg.style.transform = 'translate(' + st.tx + 'px, ' + st.ty + 'px) scale(' + st.scale + ')';
+    }
+    attachPanZoom(fig, st) {
+      const canvas = st.canvas;
+      canvas.addEventListener('wheel', (e) => {
+        // Plain wheel keeps scrolling the page; only Ctrl/Cmd+wheel zooms.
+        if (!(e.ctrlKey || e.metaKey)) return;
+        // A pure-horizontal gesture (Ctrl + two-finger swipe) carries deltaY 0 — zooming
+        // out on it would shrink the diagram on a movement the user never meant as zoom.
+        if (e.deltaY === 0) return;
+        e.preventDefault();
+        const box = canvas.getBoundingClientRect();
+        this.zoomBy(fig, e.deltaY < 0 ? DIAGRAM_ZOOM_STEP : 1 / DIAGRAM_ZOOM_STEP,
+          e.clientX - box.left, e.clientY - box.top);
+      }, { passive: false });
+      let dragging = false, lastX = 0, lastY = 0, travelled = 0;
+      canvas.addEventListener('pointerdown', (e) => {
+        if (e.button !== 0) return;                        // primary button only
+        if (e.target.closest('.diagram-toolbar')) return;  // buttons never start a pan
+        st.suppressClick = false;                          // cleared on next pointerdown
+        dragging = true; travelled = 0; lastX = e.clientX; lastY = e.clientY;
+        try { canvas.setPointerCapture(e.pointerId); } catch (_) { /* inactive pointer (e.g. synthetic event) — pan still works, capture is best-effort */ }
+        e.preventDefault();                                // blocks text selection while panning
+      });
+      canvas.addEventListener('pointermove', (e) => {
+        if (!dragging) return;
+        // Self-heals a lost pointerup (capture can fail): no buttons held ⇒ not a drag,
+        // otherwise the diagram would follow the bare cursor with no way to stop it.
+        if (!e.buttons) { dragging = false; return; }
+        const dx = e.clientX - lastX, dy = e.clientY - lastY;
+        lastX = e.clientX; lastY = e.clientY;
+        travelled += Math.abs(dx) + Math.abs(dy);
+        if (travelled > DIAGRAM_DRAG_SUPPRESS_PX) st.suppressClick = true;
+        st.tx += dx; st.ty += dy;
+        this.applyTransform(fig);
+      });
+      const endDrag = () => { dragging = false; };
+      canvas.addEventListener('pointerup', endDrag);
+      canvas.addEventListener('pointercancel', endDrag);
+      canvas.addEventListener('dblclick', (e) => {
+        if (e.target.closest('.diagram-toolbar')) return;
+        this.resetView(fig);
+      });
+    }
+    // Pairs each message label with its arrow by index. Returns null when the pinned
+    // messageText↔messageLine pairing (see the fixture notes above DIAGRAM_FOCUS) no longer
+    // holds for this diagram, or when there are no messages at all — stepping would dim the
+    // wrong arrows, so the stepper hides rather than lie.
+    sequenceMessagePairs(st) {
+      const texts = Array.from(st.svg.querySelectorAll('text.messageText'));
+      const arrows = Array.from(st.svg.querySelectorAll('.messageLine0, .messageLine1'));
+      if (!texts.length || texts.length !== arrows.length) {
+        if (texts.length !== arrows.length) {
+          console.warn('scholia: sequence stepper disabled — ' + texts.length +
+            ' message texts vs ' + arrows.length + ' arrows');
+        }
+        return null;
+      }
+      return { texts: texts, arrows: arrows };
+    }
+    attachStepper(fig, st) {
+      const slot = st.canvas.querySelector('.diagram-stepper');
+      const pairs = this.sequenceMessagePairs(st);
+      if (!pairs) { slot.hidden = true; return; }
+      const texts = pairs.texts, arrows = pairs.arrows, total = texts.length;
+      st.visibleSteps = total;  // start with the full conversation visible
+      const label = document.createElement('span');
+      label.className = 'step-label';
+      const applyStep = () => {
+        for (let i = 0; i < total; i++) {
+          texts[i].classList.toggle('seq-dim', i >= st.visibleSteps);
+          arrows[i].classList.toggle('seq-dim', i >= st.visibleSteps);
+        }
+        label.dataset.step = st.visibleSteps === total ? ('All ' + total + ' steps')
+          : st.visibleSteps === 0 ? 'Start'
+          : ('Step ' + st.visibleSteps + ' of ' + total);
+      };
+      const makeStepButton = (glyph, title, delta) => {
+        const b = document.createElement('button');
+        b.type = 'button'; b.textContent = glyph; b.title = title;
+        b.addEventListener('click', () => {
+          st.visibleSteps = Math.min(total, Math.max(0, st.visibleSteps + delta));
+          applyStep();
+        });
+        return b;
+      };
+      slot.appendChild(makeStepButton('‹', 'Previous message', -1));
+      slot.appendChild(label);
+      slot.appendChild(makeStepButton('›', 'Next message', 1));
+      applyStep();
+    }
+    // Mermaid joins an edge id's endpoints with '_' but also allows '_' INSIDE a node id, so
+    // "<from>_<to>" is ambiguous on its own: for edge L_api_auth_svc_0, a bare endsWith('_svc')
+    // test wrongly matches node svc. Splitting only where BOTH halves are real node ids
+    // removes the ambiguity; an unresolvable id matches nothing rather than guessing.
+    edgeTouchesNode(mid, token, nodeTokens) {
+      for (let i = mid.indexOf('_'); i !== -1; i = mid.indexOf('_', i + 1)) {
+        const from = mid.slice(0, i), to = mid.slice(i + 1);
+        if (nodeTokens.has(from) && nodeTokens.has(to) && (from === token || to === token)) return true;
+      }
+      return false;
+    }
+    nodeToken(node, svg, cfg) {
+      const suffix = node.id.slice((svg.id + cfg.nodePrefix).length);
+      return cfg.keepOrdinal ? suffix : suffix.replace(/-\d+$/, '');
+    }
+    attachNodeFocus(fig, st) {
+      st.canvas.addEventListener('click', (e) => {
+        if (st.suppressClick) { st.suppressClick = false; return; }  // that was a pan, not a click
+        if (e.target.closest('.diagram-toolbar')) return;
+        const svg = st.svg;
+        const node = e.target.closest('g.node');
+        if (!node || !svg.contains(node)) { this.clearFocus(svg); return; }  // empty-canvas click clears
+        const wasFocused = svg.classList.contains('focus-mode') && node.classList.contains('focused');
+        this.clearFocus(svg);
+        if (wasFocused) return;  // second click on the focused node = plain toggle-off
+        svg.classList.add('focus-mode');
+        node.classList.add('focused');
+        const cfg = DIAGRAM_FOCUS[fig.dataset.diagram];
+        if (!cfg || typeof cfg !== 'object') return;  // state/unknown: node-highlight-only
+        const token = this.nodeToken(node, svg, cfg);
+        const nodeTokens = new Set();
+        for (const n of svg.querySelectorAll('g.node')) nodeTokens.add(this.nodeToken(n, svg, cfg));
+        const edgePrefix = svg.id + cfg.edgeInfix;
+        for (const edge of svg.querySelectorAll(cfg.edges)) {
+          if (!edge.id.startsWith(edgePrefix)) continue;
+          const mid = edge.id.slice(edgePrefix.length).replace(/_\d+$/, '');  // "<from>_<to>"
+          if (this.edgeTouchesNode(mid, token, nodeTokens)) edge.classList.add('focused');
+        }
+      });
+    }
+    clearFocus(svg) {
+      svg.classList.remove('focus-mode');
+      for (const el of svg.querySelectorAll('.focused')) el.classList.remove('focused');
+    }
+    buildOverlay() {
+      // ONE shared overlay in document.body — outside main, so it can never enter the
+      // document hash. The expanded figure's canvas is MOVED here (listeners travel with it).
+      const ov = document.createElement('div');
+      ov.id = 'scholia-diagram-overlay';
+      const well = document.createElement('div');
+      well.className = 'overlay-well';
+      const closeBtn = document.createElement('button');
+      closeBtn.type = 'button'; closeBtn.className = 'overlay-close';
+      closeBtn.textContent = '×'; closeBtn.title = 'Close (Esc)';
+      closeBtn.addEventListener('click', () => this.closeOverlay());
+      ov.appendChild(well); ov.appendChild(closeBtn);
+      ov.addEventListener('click', (e) => { if (e.target === ov) this.closeOverlay(); });  // backdrop
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && this.overlayFig) this.closeOverlay();
+      });
+      document.body.appendChild(ov);
+      return ov;
+    }
+    openOverlay(fig) {
+      if (this.overlayFig) this.closeOverlay();  // one canvas at a time
+      const st = this.state(fig);
+      // Comment node marks the canvas's exact home slot for a byte-identical restore.
+      this.placeholder = document.createComment('scholia-diagram-canvas-placeholder');
+      st.canvas.parentNode.insertBefore(this.placeholder, st.canvas);
+      this.overlay.querySelector('.overlay-well').appendChild(st.canvas);
+      this.overlay.classList.add('open');
+      this.overlayFig = fig;
+      if (st.expandBtn) st.expandBtn.title = 'Close (Esc)';
+      st.preExpand = { scale: st.scale, tx: st.tx, ty: st.ty };
+      this.fitToView(fig);
+    }
+    // Scales the diagram to fill the overlay well on open, so a small diagram doesn't open
+    // small. Pan/zoom then work from this baseline; closing restores the pre-expand view.
+    // Deferred a frame on purpose: on the first open, measuring synchronously right after the
+    // overlay flips from display:none reads a not-yet-laid-out canvas, so the fit silently
+    // no-ops (observed: no transform applied on first expand, correct on every later one).
+    fitToView(fig) {
+      requestAnimationFrame(() => {
+        const st = this.state(fig);
+        if (this.overlayFig !== fig) return;          // closed again before the frame landed
+        const box = st.svg.getBoundingClientRect();
+        const natW = box.width / (st.scale || 1), natH = box.height / (st.scale || 1);
+        const availW = st.canvas.clientWidth, availH = st.canvas.clientHeight;
+        if (!natW || !natH || !availW || !availH) return;
+        const fit = Math.min(availW / natW, availH / natH);
+        st.scale = Math.min(DIAGRAM_ZOOM_MAX, Math.max(DIAGRAM_ZOOM_MIN, fit));
+        st.tx = 0; st.ty = 0;
+        this.applyTransform(fig);
+      });
+    }
+    closeOverlay() {
+      if (!this.overlayFig) return;
+      const st = this.state(this.overlayFig);
+      this.placeholder.parentNode.replaceChild(st.canvas, this.placeholder);
+      this.placeholder = null;
+      if (st.expandBtn) st.expandBtn.title = 'Expand';
+      if (st.preExpand) {
+        st.scale = st.preExpand.scale; st.tx = st.preExpand.tx; st.ty = st.preExpand.ty;
+        st.preExpand = null;
+        this.applyTransform(this.overlayFig);
+      }
+      this.overlayFig = null;
+      this.overlay.classList.remove('open');
+    }
+  }
+
   new ScholiaApp().init();
+  // After init on purpose: DocModel captures the pristine hash first; diagram SVG lands async and never affects it.
+  // The runtime chains on the render promise so it only ever sees finished SVG; its failure
+  // is caught here and can never break commenting (ScholiaApp is already initialized above).
+  initMermaid().then(() => {
+    new DiagramRuntime(document.querySelector('main')).enhanceAll();
+  }).catch(e => console.error('scholia: mermaid pass failed', e));
 })();
 </script>
 </body>

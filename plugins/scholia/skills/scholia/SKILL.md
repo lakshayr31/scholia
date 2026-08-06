@@ -1,7 +1,7 @@
 ---
 name: scholia
 description: Render a substantial, multi-section document — a plan, report, research write-up, comparison, design doc, or similar — as a self-contained commentable HTML file and open it in the browser so the user can leave anchored inline comments and paste them back for revision. Use this when you are about to hand the user a long, structured document, or when the user explicitly asks for scholia or a "commentable" / "annotatable" version. Do NOT use it for short answers, quick code snippets, single-paragraph replies, small edits, or ordinary conversation.
-allowed-tools: Read, Write, Edit, Bash(mkdir -p ./.claude-output), Bash(open *), Bash(xdg-open *), Bash(start *)
+allowed-tools: Read, Write, Edit, Bash(mkdir -p ./.claude-output), Bash(cp "${CLAUDE_PLUGIN_ROOT}/templates/scholia-template.html" *), Bash(open *), Bash(xdg-open *), Bash(start *), Bash(grep *), Bash("${CLAUDE_PLUGIN_ROOT}/templates/vendor/splice-mermaid.sh" *)
 ---
 
 # scholia — commentable document generator
@@ -74,11 +74,14 @@ can always force it explicitly.
      the commenting. Keep the `<head>` `<title>` in sync with the `<h1>`.
    - **HTML-escape the content you author.** When filling `<title>`, `<h1>`, the
      `<p class="summary">`, any section body text, and — with special care — every
-     `<pre><code>` block, replace literal `<` with `&lt;`, `>` with `&gt;`, and `&`
+     `<pre>` element (both `<pre><code>` code blocks and `<pre class="mermaid">`
+     diagram source), replace literal `<` with `&lt;`, `>` with `&gt;`, and `&`
      with `&amp;`. Otherwise content such as `std::vector<int>`, `A < B`, or `a && b`
      is parsed as markup and corrupts the render (a stray `<int>` becomes an unknown
-     tag, `&amp` an entity). This matters most inside code blocks, where such
-     characters are common.
+     tag, `&amp` an entity). In diagram source the corruption is silent: an unescaped
+     `<br/>` or `<K,V>` inside a mermaid label becomes a real element, contributes
+     nothing to textContent, and silently corrupts the diagram — escaped entities
+     round-trip correctly because mermaid reads textContent (which decodes them).
 
 7.5. **Self-verify the generated file before opening it.** Read the finished file back and
    confirm ALL of the following. If any check fails, fix the file and re-verify — do not open a
@@ -91,9 +94,20 @@ can always force it explicitly.
      `<h1>`. Every `<section>` must have an `id` that is both **non-empty** and **unique** across
      the file — the comment engine derives a comment's section from `section[id]`, so duplicate or
      missing ids mis-anchor comments.
-   - **Escaped code blocks.** Spot-check each `<pre><code>` block for raw, unescaped `<` or `&`.
-     Any literal `<` (not `&lt;`) or bare `&` (not `&amp;`/`&lt;`/… entity) inside code must be
+   - **Escaped `<pre>` blocks.** Spot-check every `<pre>` element — each `<pre><code>` code
+     block AND each `<pre class="mermaid">` diagram source — for raw, unescaped `<` or `&`.
+     Any literal `<` (not `&lt;`) or bare `&` (not `&amp;`/`&lt;`/… entity) inside must be
      escaped, or the block corrupts the render.
+
+7.6. **Splice the mermaid library.** ALWAYS run, after self-verify:
+   `"${CLAUDE_PLUGIN_ROOT}/templates/vendor/splice-mermaid.sh" "./.claude-output/<filename>"`
+   The script itself detects diagram content — do not pre-check for it yourself. It no-ops
+   in milliseconds on diagram-free docs, is idempotent (safe on revision regenerations),
+   and exits non-zero loudly on real failures — missing doc, unreadable vendor bundle, or
+   a template missing its `MERMAID SLOT` line. If it exits non-zero, report that to the
+   user rather than opening a broken doc. REVISION path note: the regenerated file starts
+   from a fresh template copy, so the splice must run again on every regeneration of a
+   diagram doc.
 
 8. **Open it in the browser** by running the platform-appropriate open command directly for the OS
    you are running on — pick the branch, do not guess:
