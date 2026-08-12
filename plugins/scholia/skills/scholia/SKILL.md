@@ -33,6 +33,49 @@ can always force it explicitly.
    - inside each section: a bold lead sentence `<p class="lead"><strong>…</strong></p>`,
      1–3 lines of visible context, and dense material (tables, code, long lists) tucked
      into `<details><summary>…</summary>…</details>`.
+   - **a diagram wherever one carries the structure better than prose** — see step 1a for
+     the markup. Reach for one when the thing you are describing is a *shape*: a flow with
+     three or more hops or a branch (`flowchart`), an exchange between two or more systems
+     or services (`sequence`), a lifecycle with named states and transitions (`state`),
+     tables and their relationships (`er`), or a type hierarchy (`class`). Prefer prose for
+     a single linear step or a bare fact, and a `<table>` for comparisons and attribute
+     lists — a diagram of two boxes and one arrow costs the reader more than the sentence
+     it replaces. A long document usually earns one or two; do not decorate every section.
+
+1a. **Write each diagram as a figure, not a bare code block.** The renderer and the
+   interaction runtime read three structural things plus a caption, and every missing
+   piece degrades the figure silently — no console error, no visible warning:
+
+   ```html
+   <figure class="diagram" data-diagram="flowchart">
+     <div class="diagram-canvas">
+   <pre class="mermaid">flowchart LR
+     portal[Sales portal] --&gt;|closed-won| tabs[Tabs contract]
+     tabs --&gt; inv[Tabs invoice]
+     inv --&gt;|mirror| hs[HubSpot invoice]</pre>
+     </div>
+     <figcaption>Closed-won deal to HubSpot invoice — four hops, two systems.</figcaption>
+   </figure>
+   ```
+
+   - `class="diagram"` on the `<figure>` — `initMermaid` only renders figures matched by
+     `main figure.diagram`. A bare `<pre class="mermaid">` outside such a figure still gets
+     the library spliced in but is never rendered, so the reader sees raw mermaid source.
+   - `data-diagram="<type>"` — one of `flowchart`, `sequence`, `state`, `er`, `class`, and
+     it must match the diagram's actual first keyword. The runtime reads it to pick the
+     edge selectors for click-to-focus, and attaches the step-through control only when it
+     reads `sequence`. Omit it or misspell it and the figure still renders and a clicked
+     node still dims the rest, but that node's connected edges are no longer picked out —
+     and a sequence diagram loses its stepper entirely.
+   - `<div class="diagram-canvas">` wrapping the `<pre>` — the runtime looks up the canvas
+     with `fig.querySelector('.diagram-canvas')` and never creates one. Without it the
+     figure renders with no zoom, pan, or Expand control.
+   - `<figcaption>` — always caption the figure with what the reader should take from it,
+     not a restatement of its title. It is the caption strip under the canvas.
+
+   Escape the mermaid source exactly as step 7 describes: `--&gt;` for arrows, `&lt;` and
+   `&amp;` inside labels. Unescaped, the corruption is silent — the browser eats the label
+   and the diagram renders subtly wrong rather than failing.
 
 2. **Determine the filename.** This depends on whether you are revising or generating fresh:
    - **REVISION path** (the paste is a revision request — see "Revision behaviour"): reuse the
@@ -98,6 +141,11 @@ can always force it explicitly.
      block AND each `<pre class="mermaid">` diagram source — for raw, unescaped `<` or `&`.
      Any literal `<` (not `&lt;`) or bare `&` (not `&amp;`/`&lt;`/… entity) inside must be
      escaped, or the block corrupts the render.
+   - **Well-formed diagram figures.** For every `<pre class="mermaid">` in the document,
+     confirm it sits inside a `<figure class="diagram">` that has a non-empty `data-diagram`
+     matching the diagram's first keyword, and that the `<pre>` is wrapped in a
+     `<div class="diagram-canvas">`. Each of these fails silently at runtime — the figure
+     still renders, so a visual check will not catch a missing `data-diagram` or canvas.
 
 7.6. **Splice the mermaid library.** ALWAYS run, after self-verify:
    `"${CLAUDE_PLUGIN_ROOT}/templates/vendor/splice-mermaid.sh" "./.claude-output/<filename>"`
