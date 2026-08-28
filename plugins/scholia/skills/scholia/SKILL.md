@@ -121,6 +121,147 @@ can always force it explicitly.
    `+` or select text to comment on a span; when done, click **Copy comments** (top right)
    and paste the block back into chat to revise.
 
+## Colour and illustration
+
+The default output — uniform black prose in one column — is hard to skim, and it buries
+every number inside a sentence. Colour and inline figures are part of authoring, not
+decoration: **encode meaning in colour, and draw anything quantitative.**
+
+### The constraint that makes this safe
+
+The comment engine anchors ONLY to blocks matching this selector — the literal
+`COMMENTABLE_SELECTOR` constant in the template's script:
+
+```
+main p, main li, main h2, main h3, main h4, main blockquote, main pre .code-line
+```
+
+Everything else is invisible to it. Therefore:
+
+- **Free to add:** `<style>`, `<div>`, `<figure>`, `<svg>`, `<table>`, `<span>` — none of
+  these are anchorable, so adding them cannot move an existing comment.
+- **Never touch:** the template's own `<style>` and `<script>`, `<header class="bar">`,
+  `<aside class="sidebar">`, the selection toolbar, or the compose popup — same rule as step 7.
+- **Nesting counts.** `main p` matches a `<p>` *anywhere* under `<main>` — including one
+  inside your figure, div, or table cell. A commentable tag nested in a visual block becomes
+  a real anchor and shifts every later block's ordinal. So inside any `fx-` visual (hero tile,
+  bar label, compare card) use `<div>` / `<span>` for text — never `<p>`, `<li>`, `<h2>`–`<h4>`,
+  or `<blockquote>`. (The engine ignores wholesale only `figure.diagram` / `pre.mermaid`
+  subtrees plus `nav.toc`, the sidebar and the header bar — and the diagram classes are
+  reserved for mermaid, so do not borrow them.)
+- **On a REVISION, restyle in place rather than insert.** Comments anchor by ordinal position
+  within their `section[id]`, so inserting a new `<p>`/`<li>`/heading *above* a commented one
+  moves its highlight to the neighbour. Adding a class to an existing block shifts nothing.
+- **One `<style>` block, `fx-` prefixed, inside the content slot.** Put it immediately after
+  `<!-- CONTENT START -->`: a revision regenerates from a fresh template copy, so CSS placed
+  anywhere else is lost every round. Prefix every class `fx-` so it can never collide with the
+  template's own styles. (Its text joins `main.textContent` and so the doc hash — harmless: the
+  hash is document-global and only separates fresh comments from carried-over ones.)
+
+### Colour encodes meaning — and the palette already exists
+
+The template ships semantic tokens and ready-made rails. Use them; do not hardcode hexes.
+
+| Role | Token | Soft fill | Ready-made rail |
+|---|---|---|---|
+| Critical — causes a wrong conclusion | `--c-bad` | `--c-bad-soft` | `sch-note sch-note-bad` |
+| Accessibility / warning | `--c-warn` | `--c-warn-soft` | `sch-note` (the base) |
+| Minor / informational | `--c-info` | `--c-info-soft` | `sch-note sch-note-info` |
+| Works well, keep | `--c-good` | `--c-good-soft` | `sch-note sch-note-good` |
+| Decision needed from the reader | `--c-purple` | `--c-purple-soft` | none — define `fx-note-decision` |
+| Muted / background detail | `--c-muted` | none — define one | none |
+
+Also shipped: `sch-pill sch-pill-{info,good,warn,bad,purple,muted}` for an inline severity tag,
+`sch-card`, `sch-decision`, and the inline verdict words `sch-yes` / `sch-no` / `sch-wait` / `sch-noop`.
+
+**A left border rail plus a tinted background is the default way to mark severity** — it lets a
+reader rank a list without reading it. Put the class on the paragraph or list item itself: it
+stays commentable and adds no new block.
+
+```html
+<p class="sch-note sch-note-bad"><strong>Critical.</strong> The total is recomputed from unit
+price, so 2dp rounding drifts from the source figure on any multi-quantity line.</p>
+<ul>
+  <li class="sch-note sch-note-good">Retry loop is idempotent — safe as-is.</li>
+</ul>
+```
+
+The two roles with no built-in rail get defined once in the `fx-` block:
+
+```css
+.fx-note-decision { border-left: 3px solid var(--c-purple); background: var(--c-purple-soft);
+  border-radius: 0 8px 8px 0; padding: 10px 14px; margin: 12px 0; font-size: 13.5px; }
+```
+
+### A hero block for headline numbers
+
+A document with headline figures opens with one: a dark gradient panel holding 3–5 large stat
+tiles, each tinted with the palette role its number carries. Set an explicit light text colour
+on the panel — `--ink` is near-black and disappears on a dark gradient. Tile internals are
+`<div>` / `<span>` only, per the nesting rule above.
+
+### Draw anything quantitative
+
+If a claim involves a proportion, a comparison, or a before/after, **draw it.** The sentence
+stays; the figure carries the magnitude.
+
+| Claim shape | Figure |
+|---|---|
+| A proportion or a shortfall | horizontal stacked bar, every segment labelled with its value |
+| Two things that should agree but don't | two side-by-side cards, the wrong one tinted `--c-bad` |
+| Before/after, or "what most people see vs what some people see" | two panels side by side |
+| A small mark, icon, or shape | inline `<svg>` — needs no external asset, so the file stays self-contained |
+
+Stacked bar, with its load animation and per-segment stagger:
+
+```html
+<style>
+  .fx-bar { display: flex; height: 30px; border-radius: 6px; overflow: hidden; margin: 14px 0; }
+  .fx-seg { display: flex; align-items: center; justify-content: center; color: #fff;
+    font-size: 12px; font-weight: 600; white-space: nowrap;
+    width: 0; animation: fx-grow .7s cubic-bezier(.2,.8,.2,1) forwards; }
+  .fx-seg:nth-child(2) { animation-delay: .12s; }
+  .fx-seg:nth-child(3) { animation-delay: .24s; }
+  @keyframes fx-grow { to { width: var(--w); } }
+  @media (prefers-reduced-motion: reduce) {
+    [class^="fx-"], [class*=" fx-"] { animation: none !important; transition: none !important; }
+    .fx-seg { width: var(--w); }   /* killing the animation must not leave the bar at 0 */
+  }
+</style>
+<div class="fx-bar">
+  <div class="fx-seg" style="--w:62%; background: var(--c-good);">synced 62%</div>
+  <div class="fx-seg" style="--w:29%; background: var(--c-warn);">pending 29%</div>
+  <div class="fx-seg" style="--w:9%;  background: var(--c-bad);">failed 9%</div>
+</div>
+```
+
+### Animation rules
+
+- **CSS keyframes only, never JS** — the engine script is off-limits, and a figure must be
+  correct with scripting doing nothing.
+- Bars grow on load with a short stagger between segments, as above.
+- **Sparingly:** at most one pulsing or looping element in the whole document.
+- **Always** include the reduced-motion block. This is non-negotiable — it must disable every
+  animation and transition AND restore each element's final state (a bar left at `width: 0`
+  is worse than no animation):
+
+```css
+@media (prefers-reduced-motion: reduce) {
+  [class^="fx-"], [class*=" fx-"] { animation: none !important; transition: none !important; }
+  .fx-seg { width: var(--w); }
+}
+```
+
+### Self-verify the colour work too
+
+After the step 7.5 checks, additionally confirm on the finished file — heavy markup edits are
+exactly when the machinery gets clipped by accident:
+
+- the string `Copy comments` still appears (the header bar survived),
+- the string `COMMENTABLE_SELECTOR` still appears (the engine script survived),
+- there is exactly one `<h1>`,
+- every `<section>` still has an `id` that is non-empty and unique.
+
 ## Revision behaviour
 
 **Recognising a revision request.** Treat a pasted block as a scholia revision request if EITHER
